@@ -90,8 +90,23 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def log_message(self, *a): pass
 
-print("Teste: Oi ->", "".join(responder([{"role": "user", "content": "Oi"}])))
-print("Pronto! Abra no navegador: localhost:8000")
-try: webbrowser.open("http://localhost:8000")
-except Exception: pass
-ThreadingHTTPServer(("127.0.0.1", 8000), H).serve_forever()
+if globals().get("MODO") == "terminal":
+    # Conversa direto no Pydroid, sem navegador
+    print("\nMini LLM pronto! Digite sua mensagem (ou 'sair').\n")
+    hist = []
+    while True:
+        q = input("Você: ").strip()
+        if not q:
+            continue
+        if q.lower() == "sair":
+            break
+        hist.append({"role": "user", "content": q})
+        resp = "".join(responder(hist[-6:]))
+        hist.append({"role": "assistant", "content": resp})
+        print("IA:", resp, "\n")
+else:
+    print("Teste: Oi ->", "".join(responder([{"role": "user", "content": "Oi"}])))
+    print("Pronto! Abra no navegador: localhost:8000")
+    try: webbrowser.open("http://localhost:8000")
+    except Exception: pass
+    ThreadingHTTPServer(("127.0.0.1", 8000), H).serve_forever()
