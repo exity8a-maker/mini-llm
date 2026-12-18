@@ -10,8 +10,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from model_np import GPTNumpy
 from tokenizer import CharTokenizer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-os.chdir(BASE)
+try:  # no Pydroid, __file__ pode não existir; nesse caso usa a pasta atual
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+except NameError:
+    pass
 tok = CharTokenizer.load("vocab.json")
 model = GPTNumpy("chat.npz")
 PORT = 8000
