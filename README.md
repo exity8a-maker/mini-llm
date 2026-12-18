@@ -9,21 +9,24 @@ com tokenizer próprio, pré-treino em português, fine-tuning para chat e servi
 - `train.py`: treino do zero ou fine-tuning (`--init`), com AdamW e avaliação train/val
 - `server.py`: API FastAPI. `POST /chat` (conversa) e `POST /generate` (completar texto), com streaming
 - `static/index.html`: interface de chat
+- `data/baixar_livros.py`: baixa os 652 livros em português do Projeto Gutenberg e gera `data/biblioteca.txt` (128 milhões de caracteres)
 - `data/machado.txt`: 7 romances de Machado de Assis (domínio público, Projeto Gutenberg)
 - `data/make_chat.py`: gera `data/chat.txt`, diálogos sintéticos no formato `Usuário: … / IA: …`
 
 ## Como rodar
 ```bash
 pip install -r requirements.txt
-# 1) pré-treino: aprende português com Machado de Assis
-python train.py --data data/machado.txt --out machado.pt --steps 3000 --lr 1e-3 --embd 192 --heads 6
+# 1) pré-treino: aprende português lendo 652 livros (~1h30 em CPU)
+python data/baixar_livros.py
+python train.py --data data/biblioteca.txt --out biblioteca.pt --steps 7000 --lr 6e-4 --layers 6 --embd 256 --heads 8
 # 2) gera os diálogos e faz fine-tuning para chat
 python data/make_chat.py
-python train.py --init machado.pt --data data/chat.txt --out chat.pt --steps 1500 --lr 5e-4
+python train.py --init biblioteca.pt --data data/chat.txt --out chat.pt --steps 1500 --lr 3e-4
+python export_numpy.py chat.pt chat.npz   # versão para o celular
 # 3) sobe o servidor
 uvicorn server:app --host 0.0.0.0 --port 8000
 ```
-Abra http://localhost:8000. Para usar o modelo base: `MODEL=machado.pt uvicorn server:app`.
+Abra http://localhost:8000. Modelos: `biblioteca.pt` (4,8M parâmetros, 652 livros) e `chat.pt` (chatbot). O antigo `machado.pt` usa `vocab_machado.json`.
 
 ## No celular (Pydroid 3) ou sem PyTorch
 Versão leve só para conversar, usando apenas NumPy (`model_np.py` + `server_lite.py` + `chat.npz`).
