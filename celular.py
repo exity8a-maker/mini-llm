@@ -2,14 +2,13 @@
 # Cole tudo no Pydroid e aperte o botao amarelo. Depois abra no navegador: localhost:8000
 import json, os, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from math import erf, sqrt
 import numpy as np
 
 URL = "https://raw.githubusercontent.com/exity8a-maker/mini-llm/main/chat.npz"
 ARQ = os.path.join(os.path.expanduser("~"), "mini_llm_chat.npz")
 CHARS = ["\t", "\n", " ", "!", "\"", "$", "&", "'", "(", ")", "*", "+", ",", "-", ".", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", ";", "=", "?", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "]", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "§", "«", "°", "º", "»", "À", "Á", "Ã", "Ç", "È", "É", "Ê", "Í", "Ó", "Ú", "à", "á", "â", "ã", "æ", "ç", "è", "é", "ê", "í", "î", "ñ", "ò", "ó", "ô", "õ", "ú", "û", "œ", "’"]
 STOI = {c: i for i, c in enumerate(CHARS)}
-HTML = '<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="utf-8"><title>Mini LLM</title>\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<style>\n *{box-sizing:border-box}\n body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee;display:flex;flex-direction:column;height:100vh}\n header{padding:14px 20px;border-bottom:1px solid #2a2a2a;display:flex;justify-content:space-between;align-items:center}\n header h1{font-size:18px;margin:0}\n header button{background:none;border:1px solid #444;color:#ccc;border-radius:6px;padding:6px 10px;cursor:pointer}\n #log{flex:1;overflow-y:auto;padding:20px;max-width:760px;width:100%;margin:0 auto}\n .m{padding:10px 14px;border-radius:14px;margin:8px 0;max-width:80%;white-space:pre-wrap;line-height:1.4}\n .user{background:#4f7cff;margin-left:auto}\n .assistant{background:#222}\n form{display:flex;gap:8px;padding:14px;max-width:760px;width:100%;margin:0 auto}\n input{flex:1;background:#1c1c1c;color:#eee;border:1px solid #333;border-radius:10px;padding:12px;font-size:15px}\n form button{background:#4f7cff;color:#fff;border:0;border-radius:10px;padding:0 18px;font-size:15px;cursor:pointer}\n button:disabled{opacity:.5}\n</style></head><body>\n<header><h1>🧠 Mini LLM</h1><button id="clear">Nova conversa</button></header>\n<div id="log"></div>\n<form id="f"><input id="q" placeholder="Digite sua mensagem..." autocomplete="off" autofocus><button id="go">Enviar</button></form>\n<script>\nlet msgs = [];\nconst add = (role, text) => { const d = document.createElement(\'div\'); d.className = \'m \' + role;\n  d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };\nclear.onclick = () => { msgs = []; log.innerHTML = \'\'; };\nf.onsubmit = async e => {\n  e.preventDefault(); const text = q.value.trim(); if (!text) return;\n  q.value = \'\'; go.disabled = true;\n  msgs.push({role:\'user\', content:text}); add(\'user\', text);\n  const el = add(\'assistant\', \'\');\n  const res = await fetch(\'/chat\', {method:\'POST\', headers:{\'Content-Type\':\'application/json\'},\n    body: JSON.stringify({messages: msgs})});\n  const r = res.body.getReader(), d = new TextDecoder();\n  for (;;) { const {done, value} = await r.read(); if (done) break;\n    el.textContent += d.decode(value); log.scrollTop = log.scrollHeight; }\n  msgs.push({role:\'assistant\', content:el.textContent});\n  go.disabled = false; q.focus();\n};\n</script></body></html>\n'
+HTML = '<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="utf-8"><title>Mini LLM</title>\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<style>\n *{box-sizing:border-box}\n body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee;display:flex;flex-direction:column;height:100vh}\n header{padding:14px 20px;border-bottom:1px solid #2a2a2a;display:flex;justify-content:space-between;align-items:center}\n header h1{font-size:18px;margin:0}\n header button{background:none;border:1px solid #444;color:#ccc;border-radius:6px;padding:6px 10px;cursor:pointer}\n #log{flex:1;overflow-y:auto;padding:20px;max-width:760px;width:100%;margin:0 auto}\n .m{padding:10px 14px;border-radius:14px;margin:8px 0;max-width:80%;white-space:pre-wrap;line-height:1.4}\n .user{background:#4f7cff;margin-left:auto}\n .assistant{background:#222}\n form{display:flex;gap:8px;padding:14px;max-width:760px;width:100%;margin:0 auto}\n input{flex:1;background:#1c1c1c;color:#eee;border:1px solid #333;border-radius:10px;padding:12px;font-size:15px}\n form button{background:#4f7cff;color:#fff;border:0;border-radius:10px;padding:0 18px;font-size:15px;cursor:pointer}\n button:disabled{opacity:.5}\n</style></head><body>\n<header><h1>🧠 Mini LLM</h1><button id="clear">Nova conversa</button></header>\n<div id="log"></div>\n<form id="f"><input id="q" placeholder="Digite sua mensagem..." autocomplete="off" autofocus><button id="go">Enviar</button></form>\n<script>\nlet msgs = [];\nconst add = (role, text) => { const d = document.createElement(\'div\'); d.className = \'m \' + role;\n  d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };\nclear.onclick = () => { msgs = []; log.innerHTML = \'\'; };\nf.onsubmit = async e => {\n  e.preventDefault(); const text = q.value.trim(); if (!text) return;\n  q.value = \'\'; go.disabled = true;\n  msgs.push({role:\'user\', content:text}); add(\'user\', text);\n  const el = add(\'assistant\', \'...\'); let first = true;\n  const res = await fetch(\'/chat\', {method:\'POST\', headers:{\'Content-Type\':\'application/json\'},\n    body: JSON.stringify({messages: msgs})});\n  const r = res.body.getReader(), d = new TextDecoder();\n  for (;;) { const {done, value} = await r.read(); if (done) break;\n    if (first) { el.textContent = \'\'; first = false; } el.textContent += d.decode(value); log.scrollTop = log.scrollHeight; }\n  msgs.push({role:\'assistant\', content:el.textContent});\n  go.disabled = false; q.focus();\n};\n</script></body></html>\n'
 
 if not os.path.exists(ARQ):
     print("Baixando o cerebro da IA (7 MB), aguarde...")
@@ -19,7 +18,6 @@ if not os.path.exists(ARQ):
 d = np.load(ARQ)
 CFG = json.loads(str(d["config"]))
 W = {k: d[k].astype(np.float32) for k in d.files if k != "config"}
-_erf = np.vectorize(erf)
 
 def ln(x, w, b):
     m = x.mean(-1, keepdims=True); v = x.var(-1, keepdims=True)
@@ -28,38 +26,50 @@ def ln(x, w, b):
 def softmax(x):
     e = np.exp(x - x.max(-1, keepdims=True)); return e / e.sum(-1, keepdims=True)
 
-def logits(ids):
+def forward(ids, cache, pos0):
+    """Processa os tokens novos usando o cache (K, V) das posicoes anteriores."""
     T, H = len(ids), CFG["n_head"]
-    x = W["tok_emb.weight"][ids] + W["pos_emb.weight"][:T]
-    mask = np.triu(np.full((T, T), -np.inf, dtype=np.float32), 1)
+    x = W["tok_emb.weight"][ids] + W["pos_emb.weight"][pos0:pos0 + T]
+    mask = np.triu(np.full((T, pos0 + T), -np.inf, dtype=np.float32), pos0 + 1)
     for i in range(CFG["n_layer"]):
         p = "blocks.%d." % i
         h = ln(x, W[p + "ln1.weight"], W[p + "ln1.bias"])
         q, k, v = np.split(h @ W[p + "attn.qkv.weight"].T + W[p + "attn.qkv.bias"], 3, axis=-1)
         q, k, v = (t.reshape(T, H, -1).transpose(1, 0, 2) for t in (q, k, v))
+        if i in cache:
+            k = np.concatenate([cache[i][0], k], 1); v = np.concatenate([cache[i][1], v], 1)
+        cache[i] = (k, v)
         a = softmax(q @ k.transpose(0, 2, 1) / np.sqrt(q.shape[-1]) + mask)
         x = x + (a @ v).transpose(1, 0, 2).reshape(T, -1) @ W[p + "attn.proj.weight"].T + W[p + "attn.proj.bias"]
         h = ln(x, W[p + "ln2.weight"], W[p + "ln2.bias"]) @ W[p + "mlp.0.weight"].T + W[p + "mlp.0.bias"]
-        h = 0.5 * h * (1 + _erf(h / sqrt(2)))
+        h = 0.5 * h * (1 + np.tanh(0.7978845608 * (h + 0.044715 * h ** 3)))
         x = x + h @ W[p + "mlp.2.weight"].T + W[p + "mlp.2.bias"]
-    return ln(x, W["ln_f.weight"], W["ln_f.bias"]) @ W["tok_emb.weight"].T
+    return ln(x[-1:], W["ln_f.weight"], W["ln_f.bias"])[0] @ W["tok_emb.weight"].T
 
 def responder(msgs):
     txt = "".join(("Usuário" if m["role"] == "user" else "IA") + ": " + m["content"].strip() + "\n" for m in msgs) + "IA:"
-    ids = [STOI[c] for c in txt if c in STOI][-CFG["block_size"]:]
+    B = CFG["block_size"]
+    ids = [STOI[c] for c in txt if c in STOI][-B:]
     rng = np.random.default_rng()
+    cache = {}
+    lg = forward(ids, cache, 0)
     primeiro = True
     for _ in range(200):
-        lg = logits(ids[-CFG["block_size"]:])[-1] / 0.5
+        lg = lg / 0.5
         lg = np.where(lg < np.sort(lg)[-20], -np.inf, lg)
         p = softmax(lg)
         t = int(rng.choice(len(p), p=p)); ids.append(t)
         c = CHARS[t]
         if c == "\n": break
+        if len(ids) > B:  # passou do contexto: recomeca com a janela final
+            ids = ids[-B:]; cache = {}; lg = forward(ids, cache, 0)
+        else:
+            lg = forward([t], cache, len(ids) - 1)
         if primeiro:
             primeiro = False
             if c == " ": continue
         yield c
+
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -68,11 +78,15 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         r = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        print("Pergunta:", r["messages"][-1]["content"])
+        print("Pensando...", end=" ", flush=True)
         self.send_response(200); self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
         for c in responder(r["messages"]):
+            print(c, end="", flush=True)
             b = c.encode(); self.wfile.write(b"%X\r\n" % len(b) + b + b"\r\n"); self.wfile.flush()
         self.wfile.write(b"0\r\n\r\n")
+        print()
     def log_message(self, *a): pass
 
 print("Pronto! Abra no navegador: localhost:8000")
