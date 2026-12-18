@@ -47,7 +47,39 @@ def forward(ids, cache, pos0):
         x = x + h @ W[p + "mlp.2.weight"].T + W[p + "mlp.2.bias"]
     return ln(x[-1:], W["ln_f.weight"], W["ln_f.bias"])[0] @ W["tok_emb.weight"].T
 
+import re
+_OPS = {"+": "+", "mais": "+", "-": "-", "menos": "-", "x": "x", "*": "x", "vezes": "x", "×": "x",
+        "/": "/", "÷": "/", "dividido por": "/", "divido por": "/", "dividido": "/"}
+_NUM = r"(-?\d+(?:[.,]\d+)?)"
+_RE_CONTA = re.compile(_NUM + r"\s*(dividido por|divido por|dividido|mais|menos|vezes|[-+x*/×÷])\s*" + _NUM, re.I)
+
+def _fmt(v):
+    if abs(v - round(v)) < 1e-9:
+        return str(int(round(v)))
+    return ("%.4f" % v).rstrip("0").replace(".", ",")
+
+def calculadora(texto):
+    """Se a mensagem for uma conta simples, devolve a resposta certa. Senão, None."""
+    m = _RE_CONTA.search(texto.lower())
+    if not m:
+        return None
+    resto = (texto.lower()[:m.start()] + texto.lower()[m.end():])
+    if len(re.sub(r"[^a-zà-ú]", "", resto)) > 20:  # tem muita conversa junto: deixa a IA responder
+        return None
+    a, b = (float(x.replace(",", ".")) for x in (m.group(1), m.group(3)))
+    op = _OPS[m.group(2).lower()]
+    if op == "+": r = a + b
+    elif op == "-": r = a - b
+    elif op == "x": r = a * b
+    elif b == 0: return "Não dá para dividir por zero."
+    else: r = a / b
+    return "%s %s %s = %s." % (_fmt(a), op, _fmt(b), _fmt(r))
+
 def responder(msgs):
+    conta = calculadora(msgs[-1]["content"]) if msgs and msgs[-1]["role"] == "user" else None
+    if conta:
+        yield conta
+        return
     txt = "".join(("Usuário" if m["role"] == "user" else "IA") + ": " + m["content"].strip() + "\n" for m in msgs) + "IA:"
     B = CFG["block_size"]
     ids = [STOI[c] for c in txt if c in STOI][-B:]
