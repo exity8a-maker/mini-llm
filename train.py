@@ -42,8 +42,17 @@ print(f"{len(text):,} caracteres | vocab {tok.vocab_size} | device {device}")
 if args.init:
     base = torch.load(args.init, map_location="cpu")
     cfg = GPTConfig(**base["config"])
+    sd = base["model"]
+    if args.block > cfg.block_size:  # aumenta a memória (contexto) do modelo
+        old = cfg.block_size
+        cfg.block_size = args.block
+        pe = sd["pos_emb.weight"]
+        reps = -(-args.block // old)
+        sd["pos_emb.weight"] = pe.repeat(reps, 1)[:args.block].clone()
+        sd = {k: v for k, v in sd.items() if not k.endswith(".mask")}
+        print(f"Contexto aumentado de {old} para {args.block} caracteres")
     model = GPT(cfg)
-    model.load_state_dict(base["model"])
+    model.load_state_dict(sd, strict=False)
     model.to(device)
     print(f"Fine-tuning a partir de {args.init}")
 else:
