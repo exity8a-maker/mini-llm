@@ -3,6 +3,7 @@
 Uso: python train.py --data data/input.txt --steps 3000
 """
 import argparse
+import math
 import time
 from dataclasses import asdict
 
@@ -75,7 +76,14 @@ t0 = time.time()
 for step in range(args.steps + 1):
     if step % 250 == 0:
         l = evaluate()
-        print(f"step {step:5d} | train {l['train']:.3f} | val {l['val']:.3f} | {time.time()-t0:.0f}s")
+        print(f"step {step:5d} | train {l['train']:.3f} | val {l['val']:.3f} | {time.time()-t0:.0f}s", flush=True)
+        if step and step % 1000 == 0:  # salva o progresso
+            torch.save({"config": asdict(cfg), "model": model.state_dict()}, args.out)
+    # taxa de aprendizado: aquecimento curto + queda em cosseno
+    warm = min(200, args.steps // 10)
+    frac = step / warm if step < warm else 0.5 * (1 + math.cos(math.pi * (step - warm) / max(1, args.steps - warm)))
+    for g in opt.param_groups:
+        g["lr"] = args.lr * max(frac, 0.1)
     _, loss = model(*batch("train"))
     opt.zero_grad(set_to_none=True)
     loss.backward()
