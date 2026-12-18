@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 URL = "https://raw.githubusercontent.com/exity8a-maker/mini-llm/main/chat.npz"
-VERSAO = 3  # muda quando o cerebro e retreinado
+VERSAO = 4  # muda quando o cerebro e retreinado
 ARQ = os.path.join(os.path.expanduser("~"), "mini_llm_v%d.npz" % VERSAO)
 CHARS = ["\n", " ", "!", "\"", "$", "&", "'", "(", ")", "*", "+", ",", "-", ".", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", ";", "=", "?", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "]", "^", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "ª", "«", "º", "»", "Á", "Ã", "Ç", "É", "Ó", "à", "á", "â", "ã", "ç", "è", "é", "ê", "í", "ñ", "ò", "ó", "ô", "õ", "ú", "ſ", "—", "’", "„"]
 STOI = {c: i for i, c in enumerate(CHARS)}
