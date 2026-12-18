@@ -3,8 +3,19 @@
 Variável MODEL escolhe o checkpoint (padrão: chat.pt; use machado.pt para o modelo base).
 """
 import os
+import sys
 
-import torch
+try:
+    import torch
+except ImportError:  # sem PyTorch (ex.: celular/Pydroid): usa a versão leve com NumPy
+    try:
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    except NameError:
+        pass
+    sys.path.insert(0, os.getcwd())
+    import runpy
+    runpy.run_path("server_lite.py", run_name="__main__")
+    raise SystemExit
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
