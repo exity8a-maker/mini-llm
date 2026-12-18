@@ -23,14 +23,17 @@ p.add_argument("--heads", type=int, default=4)
 p.add_argument("--embd", type=int, default=128)
 p.add_argument("--lr", type=float, default=3e-4)
 p.add_argument("--init", default=None, help="checkpoint para fine-tuning (reusa vocab.json)")
+p.add_argument("--vocab", default=None, help="usa um vocabulário já existente (ex: vocab.json) ao treinar do zero")
 args = p.parse_args()
 
 device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
 torch.manual_seed(42)
 
 text = open(args.data, encoding="utf-8").read()
-if args.init:  # fine-tuning: mantém o vocabulário do modelo base
-    tok = CharTokenizer.load("vocab.json")
+if args.init or args.vocab:  # mantém o vocabulário (o celular depende dele)
+    tok = CharTokenizer.load(args.vocab or "vocab.json")
+    conhecidos = set(tok.chars)
+    text = "".join(c for c in text if c in conhecidos)
 else:
     tok = CharTokenizer(text)
     tok.save("vocab.json")
@@ -61,6 +64,8 @@ else:
     model = GPT(cfg).to(device)
 print(f"{sum(p.numel() for p in model.parameters())/1e6:.2f}M parâmetros")
 opt = torch.optim.AdamW(model.parameters(), lr=args.lr)
+amp = device == "cuda"  # na placa de vídeo usa meia precisão: bem mais rápido
+scaler = torch.amp.GradScaler("cuda", enabled=amp)
 
 
 def batch(split):
@@ -93,11 +98,14 @@ for step in range(args.steps + 1):
     frac = step / warm if step < warm else 0.5 * (1 + math.cos(math.pi * (step - warm) / max(1, args.steps - warm)))
     for g in opt.param_groups:
         g["lr"] = args.lr * max(frac, 0.1)
-    _, loss = model(*batch("train"))
+    with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp):
+        _, loss = model(*batch("train"))
     opt.zero_grad(set_to_none=True)
-    loss.backward()
+    scaler.scale(loss).backward()
+    scaler.unscale_(opt)
     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-    opt.step()
+    scaler.step(opt)
+    scaler.update()
 
 torch.save({"config": asdict(cfg), "model": model.state_dict()}, args.out)
 print(f"Salvo em {args.out}")

@@ -18,7 +18,13 @@ if not os.path.exists(ARQ):
 
 d = np.load(ARQ)
 CFG = json.loads(str(d["config"]))
-W = {k: d[k].astype(np.float32) for k in d.files if k != "config"}
+W = {}
+for k in d.files:
+    if k == "config" or k.endswith("__s"): continue
+    if k.endswith("__q"):  # cerebro em int8: volta para numeros normais
+        W[k[:-3]] = d[k].astype(np.float32) * d[k[:-3] + "__s"]
+    else:
+        W[k] = d[k].astype(np.float32)
 
 def ln(x, w, b):
     m = x.mean(-1, keepdims=True); v = x.var(-1, keepdims=True)
