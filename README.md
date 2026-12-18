@@ -25,6 +25,14 @@ uvicorn server:app --host 0.0.0.0 --port 8000
 ```
 Abra http://localhost:8000. Para usar o modelo base: `MODEL=machado.pt uvicorn server:app`.
 
+## No celular (Pydroid 3) ou sem PyTorch
+Versão leve só para conversar, usando apenas NumPy (`model_np.py` + `server_lite.py` + `chat.npz`).
+1. No Pydroid 3: menu → **Pip** → instale `numpy`.
+2. Copie a pasta do projeto para o celular (ou baixe o ZIP do GitHub e extraia).
+3. Abra `server_lite.py` no Pydroid e aperte ▶. Depois abra http://localhost:8000 no navegador do celular.
+
+Depois de treinar de novo no PC, atualize o arquivo leve: `python export_numpy.py chat.pt chat.npz`.
+
 ## API
 ```bash
 curl -X POST localhost:8000/chat -H 'Content-Type: application/json' \
