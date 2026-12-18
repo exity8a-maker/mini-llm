@@ -27,25 +27,65 @@ def ln(x, w, b):
 def softmax(x):
     e = np.exp(x - x.max(-1, keepdims=True)); return e / e.sum(-1, keepdims=True)
 
-def forward(ids, cache, pos0):
-    """Processa os tokens novos usando o cache (K, V) das posicoes anteriores."""
-    T, H = len(ids), CFG["n_head"]
-    x = W["tok_emb.weight"][ids] + W["pos_emb.weight"][pos0:pos0 + T]
-    mask = np.triu(np.full((T, pos0 + T), -np.inf, dtype=np.float32), pos0 + 1)
-    for i in range(CFG["n_layer"]):
-        p = "blocks.%d." % i
-        h = ln(x, W[p + "ln1.weight"], W[p + "ln1.bias"])
-        q, k, v = np.split(h @ W[p + "attn.qkv.weight"].T + W[p + "attn.qkv.bias"], 3, axis=-1)
-        q, k, v = (t.reshape(T, H, -1).transpose(1, 0, 2) for t in (q, k, v))
-        if i in cache:
-            k = np.concatenate([cache[i][0], k], 1); v = np.concatenate([cache[i][1], v], 1)
-        cache[i] = (k, v)
-        a = softmax(q @ k.transpose(0, 2, 1) / np.sqrt(q.shape[-1]) + mask)
-        x = x + (a @ v).transpose(1, 0, 2).reshape(T, -1) @ W[p + "attn.proj.weight"].T + W[p + "attn.proj.bias"]
-        h = ln(x, W[p + "ln2.weight"], W[p + "ln2.bias"]) @ W[p + "mlp.0.weight"].T + W[p + "mlp.0.bias"]
-        h = 0.5 * h * (1 + np.tanh(0.7978845608 * (h + 0.044715 * h ** 3)))
-        x = x + h @ W[p + "mlp.2.weight"].T + W[p + "mlp.2.bias"]
-    return ln(x[-1:], W["ln_f.weight"], W["ln_f.bias"])[0] @ W["tok_emb.weight"].T
+# Pesos ja transpostos e organizados por camada (evita refazer isso a cada letra)
+NL, NH, BS = CFG["n_layer"], CFG["n_head"], CFG["block_size"]
+HD = CFG["n_embd"] // NH
+CAM = []
+for i in range(NL):
+    p = "blocks.%d." % i
+    CAM.append([np.ascontiguousarray(W[p + n]) if n.endswith("bias") or n.startswith("ln") else
+                np.ascontiguousarray(W[p + n].T) for n in
+                ("ln1.weight", "ln1.bias", "attn.qkv.weight", "attn.qkv.bias", "attn.proj.weight",
+                 "attn.proj.bias", "ln2.weight", "ln2.bias", "mlp.0.weight", "mlp.0.bias",
+                 "mlp.2.weight", "mlp.2.bias")])
+EMB, POS = W["tok_emb.weight"], W["pos_emb.weight"]
+EMB_T = np.ascontiguousarray(EMB.T)
+LNF_W, LNF_B = W["ln_f.weight"], W["ln_f.bias"]
+ESCALA = 1.0 / np.sqrt(HD)
+
+class Cache:
+    """Memoria (K, V) de tudo que a IA ja leu, reaproveitada entre mensagens."""
+    def __init__(self):
+        self.K = np.zeros((NL, NH, BS, HD), np.float32)
+        self.V = np.zeros((NL, NH, BS, HD), np.float32)
+        self.ids = []
+
+def forward(ids, c):
+    """Le os tokens novos (ids) continuando do que ja esta no cache c."""
+    pos0, T = len(c.ids), len(ids)
+    n = pos0 + T
+    x = EMB[ids] + POS[pos0:n]
+    mask = np.triu(np.full((T, n), -np.inf, np.float32), pos0 + 1) if T > 1 else None
+    for i, (l1w, l1b, qkvw, qkvb, pw, pb, l2w, l2b, m0w, m0b, m2w, m2b) in enumerate(CAM):
+        q, k, v = np.split(ln(x, l1w, l1b) @ qkvw + qkvb, 3, axis=-1)
+        c.K[i, :, pos0:n] = k.reshape(T, NH, HD).transpose(1, 0, 2)
+        c.V[i, :, pos0:n] = v.reshape(T, NH, HD).transpose(1, 0, 2)
+        att = q.reshape(T, NH, HD).transpose(1, 0, 2) @ c.K[i, :, :n].transpose(0, 2, 1) * ESCALA
+        if mask is not None: att = att + mask
+        x = x + (softmax(att) @ c.V[i, :, :n]).transpose(1, 0, 2).reshape(T, -1) @ pw + pb
+        h = ln(x, l2w, l2b) @ m0w + m0b
+        h = 0.5 * h * (1 + np.tanh(0.7978845608 * (h + 0.044715 * h * h * h)))
+        x = x + h @ m2w + m2b
+    c.ids += list(ids)
+    return ln(x[-1], LNF_W, LNF_B) @ EMB_T
+
+MEM = Cache()
+MAX_RESPOSTA = 120  # letras (respostas mais curtas = mais rapido)
+
+def ler(ids):
+    """Le o texto aproveitando o que ja foi lido antes (so processa a parte nova)."""
+    global MEM
+    igual = 0
+    for a, b in zip(MEM.ids, ids):
+        if a != b: break
+        igual += 1
+    if igual == len(ids):  # nada novo: precisa reler ao menos 1 token para ter a previsao
+        igual -= 1
+    if igual <= 0:
+        MEM = Cache()
+    else:
+        MEM.ids = MEM.ids[:igual]
+    return forward(ids[igual:], MEM)
 
 import re
 _OPS = {"+": "+", "mais": "+", "-": "-", "menos": "-", "x": "x", "*": "x", "vezes": "x", "×": "x",
@@ -81,23 +121,17 @@ def responder(msgs):
         yield conta
         return
     txt = "".join(("Usuário" if m["role"] == "user" else "IA") + ": " + m["content"].strip() + "\n" for m in msgs) + "IA:"
-    B = CFG["block_size"]
-    ids = [STOI[c] for c in txt if c in STOI][-B:]
+    ids = [STOI[c] for c in txt if c in STOI][-(BS - MAX_RESPOSTA):]
     rng = np.random.default_rng()
-    cache = {}
-    lg = forward(ids, cache, 0)
+    lg = ler(ids)
     primeiro = True
-    for _ in range(200):
-        lg = lg / 0.5
-        lg = np.where(lg < np.sort(lg)[-20], -np.inf, lg)
-        p = softmax(lg)
-        t = int(rng.choice(len(p), p=p)); ids.append(t)
+    for _ in range(MAX_RESPOSTA):
+        top = np.argpartition(lg, -20)[-20:]
+        p = softmax(lg[top] / 0.5)
+        t = int(top[rng.choice(20, p=p)])
         c = CHARS[t]
         if c == "\n": break
-        if len(ids) > B:  # passou do contexto: recomeca com a janela final
-            ids = ids[-B:]; cache = {}; lg = forward(ids, cache, 0)
-        else:
-            lg = forward([t], cache, len(ids) - 1)
+        lg = forward([t], MEM)
         if primeiro:
             primeiro = False
             if c == " ": continue
